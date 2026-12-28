@@ -24,7 +24,7 @@ import com.localreader.twinleaf.data.*
 import kotlinx.coroutines.*
 
 @Composable
-fun BookManagementDialog(book:LibraryBook,onChanged:()->Unit,onDismiss:()->Unit,onRemove:()->Unit,onMoveToFolder:()->Unit={}) {
+fun BookManagementDialog(book:LibraryBook,onChanged:()->Unit,onDismiss:()->Unit,onRemove:()->Unit,onMoveToFolder:()->Unit={},finished:Boolean=false,onMarkFinished:(Boolean)->Unit={}) {
     val context=LocalContext.current;val scope=rememberCoroutineScope()
     val repository=remember(context) { LibraryRepository(context) }
     var category by remember { mutableStateOf(false) }
@@ -50,6 +50,7 @@ fun BookManagementDialog(book:LibraryBook,onChanged:()->Unit,onDismiss:()->Unit,
         TextButton(onClick={repository.setCustomCover(book.id,null);onChanged();onDismiss()},enabled=!loading && book.customCoverPath!=null) { Text("恢复原始封面") }
         TextButton(onClick={category=true},enabled=!loading) { Text("修改分类 · ${repository.categoryName(book.category)}") }
         TextButton(onClick=onMoveToFolder,enabled=!loading) { Text("移动到文件夹") }
+        if(!book.format.equals("NOTE",true)) TextButton(onClick={onMarkFinished(!finished);onDismiss()},enabled=!loading) { Text(if(finished) "取消读完" else "标记为读完") }
         TextButton(onClick={onDismiss();onRemove()},enabled=!loading) { Text(if(book.format.equals("NOTE",true)) "删除笔记" else "移出书架") }
     }},confirmButton={TextButton(onClick=onDismiss,enabled=!loading) { Text("关闭") }})
     if(category) CategoryDialog(repository.categories(),book.category,
