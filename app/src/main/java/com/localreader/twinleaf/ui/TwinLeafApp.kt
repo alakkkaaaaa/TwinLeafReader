@@ -1,6 +1,7 @@
 package com.localreader.twinleaf.ui
 
 import android.net.Uri
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
@@ -25,6 +27,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import android.content.res.Configuration
@@ -38,6 +42,8 @@ import com.localreader.twinleaf.data.LandscapePageMode
 import com.localreader.twinleaf.data.PortraitPageMode
 import com.localreader.twinleaf.data.ReadingLayoutPreferences
 import com.localreader.twinleaf.data.restoredEpubFraction
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -53,7 +59,10 @@ fun TwinLeafApp(
     val context = LocalContext.current
     val portrait = LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
     val controller = remember { ReaderController(context) }
+    val activity = context as? ComponentActivity
     val scope = rememberCoroutineScope()
+    var statsUi by remember { mutableStateOf(ReadingStatsUiState()) }
+    val statsListState = rememberLazyListState()
     var choosingCategory by remember { mutableStateOf(false) }
     var importCategory by rememberSaveable { mutableStateOf("未分类") }
     var shelfFolderId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -66,6 +75,17 @@ fun TwinLeafApp(
         onDismiss={choosingCategory=false},title="为导入书籍选择分类")
 
     DisposableEffect(controller) { onDispose(controller::dispose) }
+    DisposableEffect(activity) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> controller.onAppForeground()
+                Lifecycle.Event.ON_PAUSE -> controller.onAppBackground()
+                else -> Unit
+            }
+        }
+        activity?.lifecycle?.addObserver(observer)
+        onDispose { activity?.lifecycle?.removeObserver(observer) }
+    }
     LaunchedEffect(incomingBook) {
         incomingBook?.let {
             controller.open(it)
@@ -73,8 +93,11 @@ fun TwinLeafApp(
         }
     }
 
-    val shelfVisible = controller.state is ReaderState.Shelf || controller.state is ReaderState.Error
-    BackHandler(controller.state !is ReaderState.Shelf) { controller.closeBook() }
+    val reading = controller.state is ReaderState.Ready
+    val shelfVisible = controller.state is ReaderState.Shelf ||
+        controller.state is ReaderState.Error ||
+        controller.state is ReaderState.Stats
+    BackHandler(controller.state !is ReaderState.Shelf) { controller.onBack() }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -82,7 +105,21 @@ fun TwinLeafApp(
                 if (shelfVisible) Brush.linearGradient(listOf(MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.surface))
                 else Brush.radialGradient(listOf(Color(0xFF4B3427), Color(0xFF171310)), radius = 1400f),
             )
-            .then(if (shelfVisible) Modifier.systemBarsPadding() else Modifier),
+            .then(if (shelfVisible) Modifier.systemBarsPadding() else Modifier)
+            .then(
+                if (reading) {
+                    Modifier.pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                awaitPointerEvent(PointerEventPass.Initial)
+                                controller.noteInteraction()
+                            }
+                        }
+                    }
+                } else {
+                    Modifier
+                }
+            ),
     ) {
         when (val state = controller.state) {
             ReaderState.Shelf -> LibraryScreen(
@@ -94,6 +131,9 @@ fun TwinLeafApp(
                 folderId = shelfFolderId,
                 onFolderChange = { shelfFolderId=it },
                 onCreateNote = controller::createNote,
+                onOpenStats = controller::openStats,
+                stats = controller.stats,
+                onMarkFinished = controller::markFinished,
             )
             ReaderState.Loading -> Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                 CircularProgressIndicator()
@@ -106,7 +146,21 @@ fun TwinLeafApp(
             )
             is ReaderState.Note -> InfiniteNoteScreen(state.record,controller::closeBook)
             is ReaderState.Ready -> ReadyBookScreen(state.book, state.record, portrait, controller)
-            ReaderState.Stats -> Unit
+            ReaderState.Stats -> ReadingStatsScreen(
+                books = controller.library,
+                stats = controller.stats,
+                loading = controller.statsLoading,
+                readFailed = controller.statsReadFailed,
+                saveFailed = controller.statsSaveFailed,
+                uiState = statsUi,
+                onUiStateChange = { statsUi = it },
+                listState = statsListState,
+                onBack = controller::closeStats,
+                onOpenBook = { book -> scope.launch { controller.openFromStats(book) } },
+                onMarkFinished = controller::markFinished,
+                onRetry = controller::retryStats,
+                onRefresh = controller::refreshStats,
+            )
         }
     }
 }
