@@ -106,6 +106,7 @@ fun TwinLeafApp(
             )
             is ReaderState.Note -> InfiniteNoteScreen(state.record,controller::closeBook)
             is ReaderState.Ready -> ReadyBookScreen(state.book, state.record, portrait, controller)
+            ReaderState.Stats -> Unit
         }
     }
 }
