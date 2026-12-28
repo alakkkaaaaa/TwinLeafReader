@@ -11,8 +11,8 @@ android {
         applicationId = "com.localreader.twinleaf"
         minSdk = 26
         targetSdk = 37
-        versionCode = 33
-        versionName = "3.0.3"
+        versionCode = 34
+        versionName = "3.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
