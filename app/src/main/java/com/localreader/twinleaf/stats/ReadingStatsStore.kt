@@ -27,6 +27,13 @@ class ReadingStatsStore(
     private sealed interface Mutation {
         data class AddTime(val bookId: String, val days: Map<LocalDate, Long>) : Mutation
         data class Remove(val bookId: String) : Mutation
+        data class SetFinished(
+            val bookId: String,
+            val finished: Boolean,
+            val manual: Boolean,
+            val at: Long,
+        ) : Mutation
+        data class Backfill(val books: List<LibraryBook>) : Mutation
     }
 
     private val files = StatsFile(directory)
@@ -117,15 +124,19 @@ class ReadingStatsStore(
         manual: Boolean = true,
         at: Long = wallClock(),
     ) {
-        // Implemented in Task 5.
+        mutate(Mutation.SetFinished(bookId, finished, manual, at))
     }
 
     fun observeProgress(bookId: String, progress: Float, format: String) {
-        // Implemented in Task 5.
+        if (format.equals("NOTE", true)) return
+        if (progress < 0.999f) return
+        val record = synchronized(stateLock) { records[bookId] } ?: return
+        if (record.finishOverride == false || record.finished || record.totalMs < 60_000L) return
+        setFinished(bookId, true, manual = false, at = wallClock())
     }
 
     fun backfill(books: List<LibraryBook>) {
-        // Implemented in Task 5.
+        mutate(Mutation.Backfill(books))
     }
 
     fun retry() {
@@ -189,6 +200,47 @@ class ReadingStatsStore(
                 dirty.remove(mutation.bookId)
                 deleted.add(mutation.bookId)
             }
+            is Mutation.SetFinished -> {
+                val existing = records[mutation.bookId]
+                if (mutation.manual) {
+                    val base = existing ?: if (mutation.finished) BookReadingStats(mutation.bookId) else return
+                    records[mutation.bookId] = base.copy(
+                        finished = mutation.finished,
+                        finishedAt = if (mutation.finished) mutation.at else null,
+                        finishOverride = mutation.finished,
+                    )
+                    deleted.remove(mutation.bookId)
+                    dirty.add(mutation.bookId)
+                } else {
+                    if (existing == null) return
+                    if (existing.finishOverride == false || existing.finished) return
+                    records[mutation.bookId] = existing.copy(
+                        finished = true,
+                        finishedAt = mutation.at,
+                        finishOverride = null,
+                    )
+                    deleted.remove(mutation.bookId)
+                    dirty.add(mutation.bookId)
+                }
+            }
+            is Mutation.Backfill -> applyBackfill(mutation.books)
+        }
+    }
+
+    private fun applyBackfill(books: List<LibraryBook>) {
+        for (book in books) {
+            if (book.format.equals("NOTE", true)) continue
+            if (book.progress < 0.999f) continue
+            if (records.containsKey(book.id)) continue
+            records[book.id] = BookReadingStats(
+                bookId = book.id,
+                lastReadAt = book.lastOpenedAt,
+                finished = true,
+                finishedAt = book.lastOpenedAt.takeIf { it > 0L } ?: wallClock(),
+                finishOverride = null,
+            )
+            deleted.remove(book.id)
+            dirty.add(book.id)
         }
     }
 
@@ -236,6 +288,7 @@ class ReadingStatsStore(
                 }
                 for (mutation in pending) apply(mutation)
                 pending.clear()
+                applyBackfill(books)
                 ready = true
             }
             readySignal.complete(Unit)
