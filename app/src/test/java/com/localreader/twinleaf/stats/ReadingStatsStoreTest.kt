@@ -1,7 +1,9 @@
 package com.localreader.twinleaf.stats
 
 import com.localreader.twinleaf.data.LibraryBook
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.runBlocking
+import kotlin.coroutines.CoroutineContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -106,6 +108,38 @@ class ReadingStatsStoreTest {
         runBlocking { store.flushNow() }
         assertFalse(store.snapshot().saveFailed)
         assertTrue(File(blocked, "b1.json").exists())
+    }
+
+    private class QueueDispatcher : CoroutineDispatcher() {
+        val queue = ArrayDeque<Runnable>()
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            queue.addLast(block)
+        }
+        fun runAll() {
+            while (queue.isNotEmpty()) queue.removeFirst().run()
+        }
+    }
+
+    @Test fun mutationNotifiesAsynchronously() {
+        val dispatcher = QueueDispatcher()
+        var notifications = 0
+        val store = ReadingStatsStore(
+            dir(),
+            wallClock = { wall() },
+            zone = ZoneOffset.UTC,
+            ioDispatcher = dispatcher,
+            onChanged = { notifications++ },
+        )
+        store.start(emptyList())
+        var guard = 0
+        while (!store.snapshot().loaded && guard++ < 1_000) dispatcher.runAll()
+        assertTrue(store.snapshot().loaded)
+        val before = notifications
+        store.addTime("b1", mapOf(LocalDate.of(2026, 12, 6) to 60_000))
+        assertEquals(before, notifications)
+        var guard2 = 0
+        while (notifications == before && guard2++ < 1_000) dispatcher.runAll()
+        assertTrue(notifications > before)
     }
 
     @Test fun snapshotAggregatesReadingDaysStreakAndAverage() {

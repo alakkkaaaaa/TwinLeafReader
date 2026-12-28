@@ -8,7 +8,9 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -102,6 +104,7 @@ class ReadingStatsScreenTest {
         show()
         listOf("42 小时 18 分", "已读完", "最近：置身事内", "阅读天数", "29 分钟")
             .forEach { compose.onNodeWithText(it).assertExists() }
+        compose.onNodeWithText("最近：置身事内").assertIsDisplayed()
         scrollTo(hasText("每本书阅读时长"))
         compose.onNodeWithText("每本书阅读时长").assertIsDisplayed()
         scrollTo(hasContentDescription("管理《置身事内》"))
@@ -148,6 +151,35 @@ class ReadingStatsScreenTest {
         show(snapshot(total = 0).copy(finishedCount = 1, readingDays = 0, averagePerReadingDayMs = 0, currentStreak = 0))
         scrollTo(hasText("阅读时长从 3.1.0 开始记录；已读完状态按原有进度补全。"))
         compose.onNodeWithText("阅读时长从 3.1.0 开始记录；已读完状态按原有进度补全。").assertIsDisplayed()
+    }
+
+    @Test fun largeFontLayoutKeepsHeroAndMetricSubtextVisible() {
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 1.3f)) {
+                MaterialTheme {
+                    Box(Modifier.width(600.dp)) {
+                        ReadingStatsScreen(
+                            books = listOf(finishedBook, readingBook),
+                            stats = snapshot(),
+                            loading = false,
+                            readFailed = false,
+                            saveFailed = false,
+                            uiState = ui.value,
+                            onUiStateChange = { ui.value = it },
+                            listState = rememberLazyListState(),
+                            onBack = {},
+                            onOpenBook = {},
+                            onMarkFinished = { _, _ -> },
+                            onRetry = {},
+                            onRefresh = {},
+                        )
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("累计阅读").assertIsDisplayed()
+        compose.onNodeWithText("最近：置身事内").assertIsDisplayed()
     }
 
     @Test fun darkAndNarrowLayoutRenderContent() {

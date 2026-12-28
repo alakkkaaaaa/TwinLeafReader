@@ -8,6 +8,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.localreader.twinleaf.data.BookSessionFactory
 import com.localreader.twinleaf.data.LibraryRepository
+import com.localreader.twinleaf.stats.BookReadingStats
+import com.localreader.twinleaf.stats.ReadingStatsCodec
 import com.localreader.twinleaf.ui.TwinLeafApp
 import com.localreader.twinleaf.ui.theme.TwinLeafTheme
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
@@ -22,6 +24,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.time.LocalDate
 
 @RunWith(AndroidJUnit4::class)
 class ReadingStatsNavigationTest {
@@ -66,6 +69,19 @@ class ReadingStatsNavigationTest {
         val uri = Uri.fromFile(pdf)
         val repo = LibraryRepository(context)
         runBlocking { BookSessionFactory.open(context, uri).use { repo.addOrRefresh(it) } }
+        val book = repo.load().first { it.uri == uri.toString() }
+        File(context.filesDir, "stats/v1/${book.id}.json").apply {
+            parentFile!!.mkdirs()
+            writeText(
+                ReadingStatsCodec.encode(
+                    BookReadingStats(
+                        book.id,
+                        totalMs = 60_000,
+                        days = mapOf(LocalDate.now() to 60_000),
+                    )
+                )
+            )
+        }
         compose.setContent { TwinLeafTheme { TwinLeafApp() } }
         compose.onNodeWithContentDescription("阅读统计").performClick()
         compose.onNodeWithText(pdf.nameWithoutExtension).performClick()

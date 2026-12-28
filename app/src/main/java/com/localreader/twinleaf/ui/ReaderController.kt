@@ -43,6 +43,7 @@ class ReaderController(context: Context) {
     private var requestId = 0
     private var tickJob: Job? = null
     private var returnState: ReaderState = ReaderState.Shelf
+    private var foreground = true
 
     var library: List<LibraryBook> by mutableStateOf(repository.load())
         private set
@@ -137,8 +138,10 @@ class ReaderController(context: Context) {
             library = repository.load()
             statsStore.backfill(library)
             state = ReaderState.Ready(book, record)
-            tracker.start(record.id)
-            startTicker()
+            if (foreground) {
+                tracker.start(record.id)
+                startTicker()
+            }
             statsStore.observeProgress(record.id, record.progress, record.format)
         } catch (error: Throwable) {
             opened?.let { cleanup.launch { runCatching { it.close() } } }
@@ -204,7 +207,9 @@ class ReaderController(context: Context) {
     }
 
     fun refreshStats() {
-        stats = statsStore.snapshot()
+        mainScope.launch {
+            stats = withContext(Dispatchers.Default) { statsStore.snapshot() }
+        }
     }
 
     fun retryStats() {
@@ -236,14 +241,21 @@ class ReaderController(context: Context) {
     }
 
     fun onAppForeground() {
-        if (state is ReaderState.Ready) {
-            tracker.resume()
+        foreground = true
+        val ready = state as? ReaderState.Ready
+        if (ready != null) {
+            if (tracker.activeBookId == ready.record.id) {
+                tracker.resume()
+            } else {
+                tracker.start(ready.record.id)
+            }
             startTicker()
         }
         refreshStats()
     }
 
     fun onAppBackground() {
+        foreground = false
         tracker.pause()
         stopTicker()
     }
@@ -304,9 +316,11 @@ class ReaderController(context: Context) {
     }
 
     fun dispose() {
+        val book = (state as? ReaderState.Ready)?.book
         endReadingSession()
         statsStore.close()
+        val closing = book?.let { session -> cleanup.launch { runCatching { session.close() } } }
         mainScope.cancel()
-        cleanup.cancel()
+        if (closing != null) closing.invokeOnCompletion { cleanup.cancel() } else cleanup.cancel()
     }
 }

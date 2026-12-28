@@ -1,5 +1,6 @@
 package com.localreader.twinleaf
 
+import android.net.Uri
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -8,6 +9,12 @@ import com.localreader.twinleaf.stats.BookReadingStats
 import com.localreader.twinleaf.stats.ReadingStatsCodec
 import com.localreader.twinleaf.ui.ReaderController
 import com.localreader.twinleaf.ui.ReaderState
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
+import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.pdmodel.PDPage
+import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
+import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
+import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -52,6 +59,41 @@ class ReadingStatsControllerTest {
         assertTrue(c.state is ReaderState.Note)
         c.closeBook()
         assertEquals(ReaderState.Stats, c.state)
+        c.dispose()
+    }
+
+    private fun pdfFixture(): File {
+        PDFBoxResourceLoader.init(context)
+        val file = File(context.cacheDir, "stats-controller-${System.nanoTime()}.pdf")
+        PDDocument().use { doc ->
+            val page = PDPage(PDRectangle(400f, 600f))
+            doc.addPage(page)
+            PDPageContentStream(doc, page).use { stream ->
+                stream.beginText()
+                stream.setFont(PDType1Font.HELVETICA, 18f)
+                stream.newLineAtOffset(40f, 550f)
+                stream.showText("Stats controller fixture")
+                stream.endText()
+            }
+            doc.save(file)
+        }
+        return file
+    }
+
+    @Test fun backgroundDuringOpenDoesNotStartTimer() {
+        val pdf = pdfFixture()
+        val uri = Uri.fromFile(pdf)
+        val c = ReaderController(context)
+        c.onAppBackground()
+        runBlocking { c.open(uri) }
+        assertTrue(c.state is ReaderState.Ready)
+        val bookId = (c.state as ReaderState.Ready).record.id
+        SystemClock.sleep(1_000)
+        c.closeBook()
+        val file = File(context.filesDir, "stats/v1/$bookId.json")
+        val end = SystemClock.uptimeMillis() + 1_000
+        while (!file.exists() && SystemClock.uptimeMillis() < end) SystemClock.sleep(20)
+        assertFalse(file.exists())
         c.dispose()
     }
 

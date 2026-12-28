@@ -56,6 +56,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -110,6 +111,7 @@ fun ReadingStatsScreen(
     onRefresh: () -> Unit,
 ) {
     val dark = LocalReaderDark.current
+    val largeFont = LocalDensity.current.fontScale >= 1.3f
     var today by remember { mutableStateOf(LocalDate.now()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -122,7 +124,7 @@ fun ReadingStatsScreen(
     LaunchedEffect(today) { onRefresh() }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val wide = maxWidth >= 840.dp
+        val wide = maxWidth >= 840.dp && !largeFont
         Column(Modifier.fillMaxSize()) {
             StatsTopBar(today, onBack)
             if (loading) {
@@ -167,6 +169,7 @@ fun ReadingStatsScreen(
                             lastFinishedBook = lastFinishedBook,
                             today = today,
                             wide = wide,
+                            largeFont = largeFont,
                             dark = dark,
                         )
                     }
@@ -284,44 +287,75 @@ private fun HeroAndMetrics(
     lastFinishedBook: LibraryBook?,
     today: LocalDate,
     wide: Boolean,
+    largeFont: Boolean,
     dark: Boolean,
 ) {
+    val finishedSubtext = lastFinishedBook?.let { "最近：${displayTitle(it)}" } ?: "还没有读完的书"
+    val daysSubtext = "本周 ${ReadingStatsMath.weekReadingDays(stats.byDay, today)} 天"
+    val averageText = if (stats.averagePerReadingDayMs == 0L) "—" else ReadingStatsFormat.formatDuration(stats.averagePerReadingDayMs)
+    val averageSubtext = "本周 ${ReadingStatsFormat.formatDuration(weekTotal)}"
     if (wide) {
         Row(
-            modifier = Modifier.fillMaxWidth().height(172.dp),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.Top,
         ) {
-            HeroCard(stats, weekTotal, dark, compact = false, modifier = Modifier.weight(1f).fillMaxHeight())
+            HeroCard(stats, weekTotal, dark, compact = false, modifier = Modifier.weight(1f).heightIn(min = 156.dp))
             Column(
-                modifier = Modifier.width(300.dp).fillMaxHeight(),
+                modifier = Modifier.width(300.dp),
                 verticalArrangement = Arrangement.spacedBy(9.dp),
             ) {
                 MetricTile(
                     value = "${stats.finishedCount} 本",
                     label = "已读完",
-                    subtext = lastFinishedBook?.let { "最近：${displayTitle(it)}" } ?: "还没有读完的书",
+                    subtext = finishedSubtext,
                     compact = false,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth().testTag("stats-metric-finished"),
                 )
                 MetricTile(
                     value = "${stats.readingDays} 天",
                     label = "阅读天数",
-                    subtext = "本周 ${ReadingStatsMath.weekReadingDays(stats.byDay, today)} 天",
+                    subtext = daysSubtext,
                     compact = false,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth().testTag("stats-metric-days"),
                 )
                 MetricTile(
-                    value = if (stats.averagePerReadingDayMs == 0L) "—" else ReadingStatsFormat.formatDuration(stats.averagePerReadingDayMs),
+                    value = averageText,
                     label = "日均时长",
-                    subtext = "本周 ${ReadingStatsFormat.formatDuration(weekTotal)}",
+                    subtext = averageSubtext,
                     compact = false,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth().testTag("stats-metric-average"),
                 )
             }
         }
+    } else if (largeFont) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            HeroCard(stats, weekTotal, dark, compact = true, modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp))
+            MetricTile(
+                value = "${stats.finishedCount} 本",
+                label = "已读完",
+                subtext = finishedSubtext,
+                compact = false,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            MetricTile(
+                value = "${stats.readingDays} 天",
+                label = "阅读天数",
+                subtext = daysSubtext,
+                compact = false,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            MetricTile(
+                value = averageText,
+                label = "日均时长",
+                subtext = averageSubtext,
+                compact = false,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     } else {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            HeroCard(stats, weekTotal, dark, compact = true, modifier = Modifier.fillMaxWidth().height(160.dp))
+            HeroCard(stats, weekTotal, dark, compact = true, modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -341,7 +375,7 @@ private fun HeroAndMetrics(
                     modifier = Modifier.weight(1f),
                 )
                 MetricTile(
-                    value = if (stats.averagePerReadingDayMs == 0L) "—" else ReadingStatsFormat.formatDuration(stats.averagePerReadingDayMs),
+                    value = averageText,
                     label = "日均时长",
                     subtext = "",
                     compact = true,
@@ -381,7 +415,7 @@ private fun HeroCard(
             .background(Brush.linearGradient(colors))
             .padding(if (compact) 20.dp else 24.dp),
     ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(end = 92.dp)) {
+        Column(modifier = Modifier.fillMaxWidth().padding(end = if (compact) 82.dp else 92.dp)) {
             Text(
                 text = "累计阅读",
                 color = Color.White.copy(alpha = 0.80f),
@@ -392,9 +426,9 @@ private fun HeroCard(
             Text(
                 text = ReadingStatsFormat.formatDuration(stats.totalMs),
                 color = Color.White,
-                fontSize = if (compact) 36.sp else 44.sp,
+                fontSize = if (compact) 34.sp else 44.sp,
                 fontWeight = FontWeight.Bold,
-                maxLines = 1,
+                maxLines = if (compact) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(8.dp))
@@ -460,32 +494,55 @@ private fun MetricTile(
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.surfaceVariant),
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = if (compact) 10.dp else 8.dp),
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Text(
-                text = value,
-                color = MaterialTheme.colorScheme.primary,
-                fontSize = if (compact) 19.sp else 23.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = label,
-                color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-            )
-            if (!compact) {
+        if (!compact) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
-                    text = subtext,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 11.sp,
+                    text = value,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontSize = 23.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = label,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = subtext,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text(
+                    text = value,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = label,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
                 )
             }
         }

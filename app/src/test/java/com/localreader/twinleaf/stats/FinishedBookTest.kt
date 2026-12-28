@@ -109,4 +109,31 @@ class FinishedBookTest {
         assertTrue(s.snapshot().books["pdf"]!!.finished)
         assertTrue(s.snapshot().books["pdf"]!!.finishOverride == true)
     }
+
+    @Test fun pendingRemoveWinsOverBackfillForFullProgressBook() {
+        val s = newStore()
+        s.removeBook("pdf")
+        ready(s, listOf(book("pdf", 1f)))
+        runBlocking { s.flushNow() }
+        assertFalse(s.snapshot().books.containsKey("pdf"))
+        assertFalse(File(temp.root, "stats/v1/pdf.json").exists())
+    }
+
+    @Test fun pendingTimeBeforeReadyKeepsLegacyFinishedState() {
+        val s = newStore()
+        s.addTime("pdf", mapOf(today to 60_000))
+        ready(s, listOf(book("pdf", 1f)))
+        runBlocking { s.flushNow() }
+        val record = s.snapshot().books["pdf"]!!
+        assertTrue(record.finished)
+        assertEquals(60_000L, record.totalMs)
+    }
+
+    @Test fun pendingObserveProgressBeforeReadyIsApplied() {
+        val s = newStore()
+        s.addTime("pdf", mapOf(today to 60_000))
+        s.observeProgress("pdf", 1f, "PDF")
+        ready(s, listOf(book("pdf", 1f)))
+        assertTrue(s.snapshot().books["pdf"]!!.finished)
+    }
 }

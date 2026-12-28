@@ -34,6 +34,7 @@ class ReadingStatsStore(
             val at: Long,
         ) : Mutation
         data class Backfill(val books: List<LibraryBook>) : Mutation
+        data class ObserveProgress(val bookId: String, val progress: Float, val format: String) : Mutation
     }
 
     private val files = StatsFile(directory)
@@ -130,9 +131,7 @@ class ReadingStatsStore(
     fun observeProgress(bookId: String, progress: Float, format: String) {
         if (format.equals("NOTE", true)) return
         if (progress < 0.999f) return
-        val record = synchronized(stateLock) { records[bookId] } ?: return
-        if (record.finishOverride == false || record.finished || record.totalMs < 60_000L) return
-        setFinished(bookId, true, manual = false, at = wallClock())
+        mutate(Mutation.ObserveProgress(bookId, progress, format))
     }
 
     fun backfill(books: List<LibraryBook>) {
@@ -144,7 +143,6 @@ class ReadingStatsStore(
             loadFailed = false
             saveFailed = false
         }
-        notifyChanged()
         scheduleFlush()
     }
 
@@ -173,7 +171,6 @@ class ReadingStatsStore(
             }
         }
         if (changed) {
-            notifyChanged()
             scheduleFlush()
         }
     }
@@ -224,6 +221,17 @@ class ReadingStatsStore(
                 }
             }
             is Mutation.Backfill -> applyBackfill(mutation.books)
+            is Mutation.ObserveProgress -> {
+                val existing = records[mutation.bookId] ?: return
+                if (existing.finishOverride == false || existing.finished || existing.totalMs < 60_000L) return
+                records[mutation.bookId] = existing.copy(
+                    finished = true,
+                    finishedAt = wallClock(),
+                    finishOverride = null,
+                )
+                deleted.remove(mutation.bookId)
+                dirty.add(mutation.bookId)
+            }
         }
     }
 
@@ -286,9 +294,9 @@ class ReadingStatsStore(
                         deleted.add(id)
                     }
                 }
+                applyBackfill(books)
                 for (mutation in pending) apply(mutation)
                 pending.clear()
-                applyBackfill(books)
                 ready = true
             }
             readySignal.complete(Unit)

@@ -16,8 +16,8 @@
 环境：Windows，JDK 23（Gradle 运行），`GRADLE_USER_HOME=.gradle-user`。
 
 - `./gradlew.bat :app:testDebugUnitTest`：`BUILD SUCCESSFUL`。
-  - JVM 测试 181 项，0 failures、0 errors、0 skipped（34 个测试类）。
-  - 本版新增 40 项：`ReadingStatsFormatTest`、`ReadingStatsMathTest`、`ReadingChartMathTest`、`ReadingStatsCodecTest`、`ReadingTimeTrackerTest`、`ReadingStatsStoreTest`、`FinishedBookTest`。
+  - JVM 测试 185 项，0 failures、0 errors、0 skipped（34 个测试类）。
+  - 本版新增 44 项：`ReadingStatsFormatTest`、`ReadingStatsMathTest`、`ReadingChartMathTest`、`ReadingStatsCodecTest`、`ReadingTimeTrackerTest`、`ReadingStatsStoreTest`、`FinishedBookTest`。
 - `./gradlew.bat :app:assembleDebug`：`BUILD SUCCESSFUL`；生成 `app/build/outputs/apk/debug/app-debug.apk`（31,863,163 字节）。
 - `./gradlew.bat :app:assembleDebugAndroidTest`：`BUILD SUCCESSFUL`；本版新增的 Android 专项测试全部编译通过。
 - `./gradlew.bat :app:lintDebug`：`BUILD SUCCESSFUL`，0 errors、94 warnings、1 hint。
@@ -25,11 +25,11 @@
 
 ## Android 专项测试
 
-新增 5 个测试类、20 个测试方法，已编译进 `app-debug-androidTest.apk`：
+新增 5 个测试类、22 个测试方法，已编译进 `app-debug-androidTest.apk`：
 
-- `ReadingStatsControllerTest`（4）
+- `ReadingStatsControllerTest`（5，含后台打开书不计时）
 - `ReadingStatsComponentsTest`（3）
-- `ReadingStatsScreenTest`（8）
+- `ReadingStatsScreenTest`（9，含 1.3x 字体缩放）
 - `ReadingStatsEntryTest`（3）
 - `ReadingStatsNavigationTest`（2）
 
