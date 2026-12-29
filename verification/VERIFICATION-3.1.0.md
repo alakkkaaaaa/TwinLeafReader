@@ -33,7 +33,7 @@
 - `ReadingStatsEntryTest`（3）
 - `ReadingStatsNavigationTest`（2）
 
-当前环境 `adb devices` 无设备/模拟器，`emulator` 未安装，未执行 `connectedDebugAndroidTest`；以下真机/模拟器验收项保持未勾选，不能以 JVM 测试或编译通过替代。
+已在 Android 15（API 35）Pixel Tablet AVD（`TwinLeafTablet_API35`，2560×1600，320dpi，Android Emulator 37.3.10）上执行上述 5 个测试类共 22 项，全部通过（0 failures、0 errors）。以下人眼观察/手工验收项仍保持未勾选。
 
 ## 真机 / 模拟器验收清单
 

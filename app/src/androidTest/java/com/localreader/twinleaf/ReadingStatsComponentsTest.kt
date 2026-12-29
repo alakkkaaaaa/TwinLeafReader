@@ -26,7 +26,7 @@ class ReadingStatsComponentsTest {
         val days = (0..6).map { i ->
             DayReading(
                 LocalDate.of(2026, 11, 30).plusDays(i.toLong()),
-                listOf(0L, 18_000L, 48_000L, 0L, 41_000L, 63_000L, 20_000L)[i] * 60_000L,
+                listOf(0L, 18L, 48L, 0L, 41L, 63L, 20L)[i] * 60_000L,
             )
         }
         var selected: LocalDate? = null
