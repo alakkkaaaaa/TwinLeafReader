@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.FilterAlt
 import androidx.compose.material.icons.rounded.Checklist
@@ -47,6 +48,7 @@ import com.localreader.twinleaf.R
 import com.localreader.twinleaf.data.LibraryBook
 import com.localreader.twinleaf.data.LibraryRepository
 import com.localreader.twinleaf.data.LibraryFolder
+import com.localreader.twinleaf.stats.ReadingStatsSnapshot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -69,7 +71,10 @@ private val Ocean:Color @Composable get() = MaterialTheme.colorScheme.primary
 fun LibraryScreen(books: List<LibraryBook>, onOpen: (LibraryBook) -> Unit, onAdd: (String?) -> Unit,
     onRemove: (LibraryBook) -> Unit,onChanged:()->Unit = {},
     folderId: String? = null, onFolderChange: (String?) -> Unit = {},
-    onCreateNote:(String,String?)->Unit = {_,_->}) {
+    onCreateNote:(String,String?)->Unit = {_,_->},
+    onOpenStats:() -> Unit = {},
+    stats: ReadingStatsSnapshot = ReadingStatsSnapshot(),
+    onMarkFinished:(String,Boolean)->Unit = {_,_->}) {
     val context=LocalContext.current
     val repository=remember(context) { LibraryRepository(context) }
     var folders by remember { mutableStateOf(repository.folders()) }
@@ -148,7 +153,9 @@ fun LibraryScreen(books: List<LibraryBook>, onOpen: (LibraryBook) -> Unit, onAdd
         dismissButton={TextButton(onClick={deletingFolder=null}) { Text("取消") }}) }
     managing?.let { book->BookManagementDialog(books.firstOrNull { it.id==book.id } ?: book,
         onChanged=onChanged,onDismiss={managing=null},onRemove={removing=book},
-        onMoveToFolder={managing=null;movingBooks=setOf(book.id)}) }
+        onMoveToFolder={managing=null;movingBooks=setOf(book.id)},
+        finished=stats.books[book.id]?.finished==true,
+        onMarkFinished={ next -> onMarkFinished(book.id,next) }) }
     if(batchCategory) CategoryDialog(categories,onSelect={repository.categorize(selected,it);refresh();batchCategory=false;selected=emptySet();selecting=false},
         onDismiss={batchCategory=false},title="移动 ${selected.size} 本书到分类")
     if(categoryManager) CategoryManagerDialog(repository,categories,onChanged={category=null;refresh()},onDismiss={categoryManager=false})
@@ -205,9 +212,13 @@ fun LibraryScreen(books: List<LibraryBook>, onOpen: (LibraryBook) -> Unit, onAdd
                         leadingIcon={Icon(Icons.AutoMirrored.Rounded.DriveFileMove,null)},onClick={addMenu=false;organizingFolder=currentFolder})
                 }
             }
+            IconButton(onClick=onOpenStats,enabled=!selecting) { Icon(Icons.Rounded.BarChart,"阅读统计",tint=Ocean) }
             Box {
                 IconButton(onClick={moreMenu=true},enabled=!selecting) { Icon(Icons.Rounded.MoreVert,"书架更多",tint=Ocean) }
                 DropdownMenu(expanded=moreMenu,onDismissRequest={moreMenu=false}) {
+                    DropdownMenuItem(text={Text("阅读统计")},leadingIcon={Icon(Icons.Rounded.BarChart,null)},
+                        onClick={moreMenu=false;onOpenStats()})
+                    HorizontalDivider()
                     DropdownMenuItem(text={Text("OneDrive 同步")},leadingIcon={Icon(Icons.Rounded.CloudSync,null)},
                         onClick={moreMenu=false;oneDriveOpen=true})
                     HorizontalDivider()

@@ -10,6 +10,8 @@ app/build/
 .toolchain/
 .gradle-user/
 .kotlin/
+.superpowers/
+.superpowers/
 *.apk
 *.aab
 *.apks
